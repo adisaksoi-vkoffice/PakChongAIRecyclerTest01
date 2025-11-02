@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <style>
+      body { font-family: sans-serif; text-align: center; }
+      #result-display { margin-top: 20px; padding: 15px; border: 1px solid #ccc; display: none; }
+      .button-group button { padding: 10px 20px; margin: 5px; cursor: pointer; }
+      .confirm { background-color: #4CAF50; color: white; }
+      .cancel { background-color: #f44336; color: white; }
+    </style>
+  </head>
+  <body>
+
+    <h2>พื้นที่สแกนวัตถุ / กล้อง</h2>
+    <div id="scanner-area" style="border: 2px dashed #007BFF; height: 300px; display: flex; align-items: center; justify-content: center;">
+      <p>... รอการโหลดโมเดล Teachable Machine ...</p>
+    </div>
+    
+    <button onclick="simulateCapture()" style="margin-top: 15px; padding: 10px 30px;">
+      **กดจับภาพ (จำลอง)**
+    </button>
+
+    <div id="result-display">
+      <h3>ผลการทำนายล่าสุด</h3>
+      <p>Predicted Class: <span id="predicted-class">---</span></p>
+      <p>Confidence Score: <span id="confidence-score">---</span></p>
+      
+      <div class="button-group">
+        <button class="confirm" onclick="confirmSave()">**บันทึกข้อมูล**</button>
+        <button class="cancel" onclick="cancelCapture()">ยกเลิก</button>
+      </div>
+    </div>
+
+    <div id="status-message" style="margin-top: 10px; color: blue;"></div>
+
+    <script>
+      // **ส่วนนี้เป็นเพียงข้อมูลจำลอง**
+      let lastPrediction = {
+        predictedClass: null, 
+        confidenceScore: null
+      };
+      
+      /**
+       * (จำลอง) การทำงานเหมือนกับการสแกนวัตถุและได้ผลการทำนายจาก TM
+       */
+      function simulateCapture() {
+        // **TODO: เปลี่ยนเป็นผลลัพธ์จริงจาก Teachable Machine**
+        const classes = ["Recycle", "General", "Organic", "Hazardous"];
+        const randomClass = classes[Math.floor(Math.random() * classes.length)];
+        const randomScore = (Math.random() * 0.9 + 0.1).toFixed(4); // 0.1000 - 1.0000
+
+        lastPrediction.predictedClass = randomClass;
+        lastPrediction.confidenceScore = randomScore;
+
+        document.getElementById('predicted-class').textContent = lastPrediction.predictedClass;
+        document.getElementById('confidence-score').textContent = lastPrediction.confidenceScore;
+        document.getElementById('result-display').style.display = 'block'; // แสดงผล
+        document.getElementById('status-message').textContent = 'ผลการทำนายพร้อมแล้ว กรุณายืนยัน!';
+        document.getElementById('scanner-area').style.display = 'none'; // ซ่อนหน้าสแกนชั่วคราว
+      }
+
+      /**
+       * ฟังก์ชันสำหรับยืนยันการบันทึกข้อมูล
+       */
+      function confirmSave() {
+        if (!lastPrediction.predictedClass) {
+          document.getElementById('status-message').textContent = 'ไม่มีข้อมูลให้บันทึก!';
+          return;
+        }
+
+        document.getElementById('status-message').textContent = 'กำลังบันทึกข้อมูล...';
+        
+        // เรียกใช้ฟังก์ชัน `recordData` ใน Google Apps Script
+        google.script.run
+          .withSuccessHandler(onRecordSuccess)
+          .withFailureHandler(onRecordFailure)
+          .recordData(lastPrediction);
+      }
+      
+      /**
+       * ฟังก์ชันยกเลิก (กลับไปยังหน้าสแกน)
+       */
+      function cancelCapture() {
+        document.getElementById('result-display').style.display = 'none';
+        document.getElementById('scanner-area').style.display = 'flex'; // แสดงหน้าสแกนใหม่
+        document.getElementById('status-message').textContent = 'ยกเลิกการบันทึก กลับสู่การสแกน!';
+        
+        // ล้างข้อมูลการทำนายล่าสุด
+        lastPrediction.predictedClass = null;
+        lastPrediction.confidenceScore = null;
+      }
+
+      /**
+       * Callback เมื่อบันทึกข้อมูลสำเร็จ
+       */
+      function onRecordSuccess(result) {
+        if (result.success) {
+          document.getElementById('status-message').textContent = result.message + ' (Predicted: ' + lastPrediction.predictedClass + ')';
+        } else {
+          document.getElementById('status-message').textContent = 'บันทึกไม่สำเร็จ: ' + result.message;
+        }
+        
+        // หลังจากบันทึกเสร็จ ให้กลับไปยังหน้าสแกน
+        cancelCapture(); 
+      }
+      
+      /**
+       * Callback เมื่อบันทึกข้อมูลไม่สำเร็จ
+       */
+      function onRecordFailure(error) {
+        document.getElementById('status-message').textContent = 'ข้อผิดพลาดร้ายแรง: ' + error.message;
+        // กลับไปยังหน้าสแกน
+        cancelCapture(); 
+      }
+    </script>
+  </body>
+</html>
