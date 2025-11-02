@@ -2,66 +2,129 @@
 <html>
   <head>
     <base target="_top">
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
     <style>
       body { font-family: sans-serif; text-align: center; }
-      #result-display { margin-top: 20px; padding: 15px; border: 1px solid #ccc; display: none; }
-      .button-group button { padding: 10px 20px; margin: 5px; cursor: pointer; }
+      #result-display { margin-top: 20px; padding: 15px; border: 1px solid #ccc; display: none; background-color: #f9f9f9; }
+      .button-group button { padding: 10px 20px; margin: 5px; cursor: pointer; border: none; border-radius: 5px; }
       .confirm { background-color: #4CAF50; color: white; }
       .cancel { background-color: #f44336; color: white; }
+      #webcam-container { margin: 10px auto; border: 1px solid #ddd; width: 400px; height: 400px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+      canvas { border-radius: 5px; }
+      #loading-status { color: orange; font-weight: bold; }
     </style>
   </head>
-  <body>
+  <body onload="init()">
 
-    <h2>พื้นที่สแกนวัตถุ / กล้อง</h2>
-    <div id="scanner-area" style="border: 2px dashed #007BFF; height: 300px; display: flex; align-items: center; justify-content: center;">
-      <p>... รอการโหลดโมเดล Teachable Machine ...</p>
+    <h2>สแกนวัตถุ</h2>
+    <div id="scanner-area">
+      <div id="webcam-container">
+        <p id="loading-status">กำลังโหลดโมเดล Teachable Machine และกล้อง... โปรดรอสักครู่</p>
+      </div>
     </div>
-    
-    <button onclick="simulateCapture()" style="margin-top: 15px; padding: 10px 30px;">
-      **กดจับภาพ (จำลอง)**
+
+    <button onclick="captureAndPredict()" id="capture-button" disabled style="margin-top: 15px; padding: 10px 30px;">
+      **กดจับภาพและทำนาย**
     </button>
 
     <div id="result-display">
       <h3>ผลการทำนายล่าสุด</h3>
-      <p>Predicted Class: <span id="predicted-class">---</span></p>
-      <p>Confidence Score: <span id="confidence-score">---</span></p>
+      <p>Predicted Class: **<span id="predicted-class">---</span>**</p>
+      <p>Confidence Score: **<span id="confidence-score">---</span>**</p>
       
       <div class="button-group">
-        <button class="confirm" onclick="confirmSave()">**บันทึกข้อมูล**</button>
-        <button class="cancel" onclick="cancelCapture()">ยกเลิก</button>
+        <button class="confirm" onclick="confirmSave()">✅ บันทึกข้อมูล</button>
+        <button class="cancel" onclick="cancelCapture()">❌ ยกเลิก</button>
       </div>
     </div>
 
     <div id="status-message" style="margin-top: 10px; color: blue;"></div>
 
     <script>
-      // **ส่วนนี้เป็นเพียงข้อมูลจำลอง**
+      // **URL ของโมเดล Teachable Machine ที่คุณให้มา**
+      const URL = "https://teachablemachine.withgoogle.com/models/LUJTubx9N/";
+      
+      let model, webcam, maxPredictions;
       let lastPrediction = {
         predictedClass: null, 
         confidenceScore: null
       };
-      
+
       /**
-       * (จำลอง) การทำงานเหมือนกับการสแกนวัตถุและได้ผลการทำนายจาก TM
+       * 1. โหลดโมเดลและตั้งค่ากล้องเว็บแคม
        */
-      function simulateCapture() {
-        // **TODO: เปลี่ยนเป็นผลลัพธ์จริงจาก Teachable Machine**
-        const classes = ["Recycle", "General", "Organic", "Hazardous"];
-        const randomClass = classes[Math.floor(Math.random() * classes.length)];
-        const randomScore = (Math.random() * 0.9 + 0.1).toFixed(4); // 0.1000 - 1.0000
+      async function init() {
+        document.getElementById('capture-button').disabled = true;
+        const modelURL = URL + "model.json";
+        const metadataURL = URL + "metadata.json";
 
-        lastPrediction.predictedClass = randomClass;
-        lastPrediction.confidenceScore = randomScore;
+        try {
+          // โหลดโมเดลและ Metadata
+          model = await tmImage.load(modelURL, metadataURL);
+          maxPredictions = model.getTotalClasses();
 
-        document.getElementById('predicted-class').textContent = lastPrediction.predictedClass;
-        document.getElementById('confidence-score').textContent = lastPrediction.confidenceScore;
-        document.getElementById('result-display').style.display = 'block'; // แสดงผล
-        document.getElementById('status-message').textContent = 'ผลการทำนายพร้อมแล้ว กรุณายืนยัน!';
-        document.getElementById('scanner-area').style.display = 'none'; // ซ่อนหน้าสแกนชั่วคราว
+          // ตั้งค่ากล้องเว็บแคม
+          const flip = true; 
+          webcam = new tmImage.Webcam(400, 400, flip); // กำหนดขนาดและคุณสมบัติ
+          await webcam.setup(); // ขอสิทธิ์การเข้าถึงกล้อง
+          await webcam.play();
+          
+          document.getElementById("webcam-container").innerHTML = ''; // ล้างข้อความสถานะ
+          document.getElementById("webcam-container").appendChild(webcam.canvas); // แสดงผลกล้อง
+
+          // พร้อมใช้งาน
+          document.getElementById('loading-status').style.display = 'none';
+          document.getElementById('capture-button').disabled = false;
+          document.getElementById('status-message').textContent = 'โหลดโมเดลและกล้องสำเร็จ! พร้อมสแกน';
+        } catch (error) {
+          document.getElementById('loading-status').innerHTML = '❌ **เกิดข้อผิดพลาดในการโหลด**: โปรดตรวจสอบสิทธิ์กล้องและ URL โมเดล';
+          document.getElementById('status-message').textContent = 'ไม่สามารถเริ่มการสแกนได้';
+          console.error("TM Init Error:", error);
+        }
       }
 
       /**
-       * ฟังก์ชันสำหรับยืนยันการบันทึกข้อมูล
+       * 2. ทำการจับภาพและทำนายผลจากเฟรมปัจจุบันของกล้อง
+       */
+      async function captureAndPredict() {
+        document.getElementById('capture-button').disabled = true;
+        document.getElementById('status-message').textContent = 'กำลังทำนายผล...';
+        
+        // รันการทำนาย
+        const prediction = await model.predict(webcam.canvas);
+        
+        // หาผลลัพธ์การทำนายที่มีความแม่นยำสูงสุด
+        let topClass = "";
+        let topConfidence = 0;
+
+        for (let i = 0; i < maxPredictions; i++) {
+            const classPrediction = prediction[i];
+            if (classPrediction.probability > topConfidence) {
+                topConfidence = classPrediction.probability;
+                topClass = classPrediction.className;
+            }
+        }
+
+        // หยุดฟีดกล้องเพื่อค้างภาพที่ทำนายไว้
+        webcam.pause(); 
+
+        // เก็บและแสดงผลลัพธ์
+        lastPrediction.predictedClass = topClass;
+        lastPrediction.confidenceScore = topConfidence;
+
+        document.getElementById('predicted-class').textContent = topClass;
+        document.getElementById('confidence-score').textContent = topConfidence.toFixed(4); // แสดงทศนิยม 4 ตำแหน่ง
+        
+        // ซ่อนส่วนกล้องและแสดงส่วนยืนยัน
+        document.getElementById('result-display').style.display = 'block'; 
+        document.getElementById('scanner-area').style.display = 'none'; 
+        document.getElementById('capture-button').style.display = 'none';
+        document.getElementById('status-message').textContent = 'ผลการทำนายพร้อมแล้ว กรุณายืนยัน!';
+      }
+
+      /**
+       * 3. ฟังก์ชันสำหรับยืนยันการบันทึกข้อมูล (เรียกใช้ Apps Script)
        */
       function confirmSave() {
         if (!lastPrediction.predictedClass) {
@@ -69,21 +132,31 @@
           return;
         }
 
-        document.getElementById('status-message').textContent = 'กำลังบันทึกข้อมูล...';
+        document.getElementById('status-message').textContent = 'กำลังบันทึกข้อมูลลง Google Sheet...';
         
         // เรียกใช้ฟังก์ชัน `recordData` ใน Google Apps Script
         google.script.run
           .withSuccessHandler(onRecordSuccess)
           .withFailureHandler(onRecordFailure)
-          .recordData(lastPrediction);
+          // ส่งค่า Predicted Class และ Confidence Score ไป
+          .recordData({
+            predictedClass: lastPrediction.predictedClass,
+            confidenceScore: lastPrediction.confidenceScore
+          });
       }
       
       /**
-       * ฟังก์ชันยกเลิก (กลับไปยังหน้าสแกน)
+       * 4. ฟังก์ชันยกเลิก (กลับไปยังหน้าสแกน)
        */
       function cancelCapture() {
         document.getElementById('result-display').style.display = 'none';
-        document.getElementById('scanner-area').style.display = 'flex'; // แสดงหน้าสแกนใหม่
+        document.getElementById('scanner-area').style.display = 'block'; // แสดงหน้าสแกนใหม่
+        document.getElementById('capture-button').style.display = 'block';
+        document.getElementById('capture-button').disabled = false;
+        
+        // เริ่มฟีดกล้องใหม่
+        webcam.play();
+        
         document.getElementById('status-message').textContent = 'ยกเลิกการบันทึก กลับสู่การสแกน!';
         
         // ล้างข้อมูลการทำนายล่าสุด
@@ -96,9 +169,9 @@
        */
       function onRecordSuccess(result) {
         if (result.success) {
-          document.getElementById('status-message').textContent = result.message + ' (Predicted: ' + lastPrediction.predictedClass + ')';
+          document.getElementById('status-message').textContent = `✅ ${result.message}`;
         } else {
-          document.getElementById('status-message').textContent = 'บันทึกไม่สำเร็จ: ' + result.message;
+          document.getElementById('status-message').textContent = `❌ บันทึกไม่สำเร็จ: ${result.message}`;
         }
         
         // หลังจากบันทึกเสร็จ ให้กลับไปยังหน้าสแกน
@@ -109,7 +182,7 @@
        * Callback เมื่อบันทึกข้อมูลไม่สำเร็จ
        */
       function onRecordFailure(error) {
-        document.getElementById('status-message').textContent = 'ข้อผิดพลาดร้ายแรง: ' + error.message;
+        document.getElementById('status-message').textContent = `❌ ข้อผิดพลาดร้ายแรง: ${error.message}`;
         // กลับไปยังหน้าสแกน
         cancelCapture(); 
       }
